@@ -1,0 +1,12 @@
+build*/
+*.shroud.cpp
+*.shroud.cc
+*.shroud.cxx
+*.map
+*.orig
+*.shroud.tmp
+dist/
+
+# Claude Code local session notes
+.claude/
+CLAUDE.md
