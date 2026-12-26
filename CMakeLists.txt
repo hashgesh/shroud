@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(shroud VERSION 1.0.0 LANGUAGES CXX)
+project(shroud VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,7 @@ add_executable(shroud
     src/mapfile.cpp
     src/obfuscate.cpp
     src/verify.cpp)
+target_compile_definitions(shroud PRIVATE SHROUD_VERSION="${PROJECT_VERSION}")
 target_include_directories(shroud PRIVATE src include ${SHROUD_LIBCLANG_INCLUDE})
 target_link_libraries(shroud PRIVATE ${SHROUD_LIBCLANG})
 

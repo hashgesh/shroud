@@ -36,7 +36,7 @@ void usage() {
         "\n"
         "everything after `--` is passed to libclang, e.g.\n"
         "  shroud obfuscate app.cpp -- -std=c++20 -Iinclude -DNDEBUG\n",
-        "0.1");
+        SHROUD_VERSION);
 }
 
 std::string need(const std::vector<std::string>& v, size_t& i, const char* flag) {
