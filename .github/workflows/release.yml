@@ -18,9 +18,11 @@ permissions:
 
 env:
   # Pinned libclang major for Linux and macOS (each package bundles its own
-  # libclang, so platforms need not match). Windows pins LLVM 20 in its own
-  # step to satisfy the runner's MSVC STL.
+  # libclang, so platforms need not match). Windows needs a newer one to satisfy
+  # the MSVC STL, so it pins its own version and the installer's hash.
   LLVM_VERSION: '18'
+  WINDOWS_LLVM_VERSION: '22.1.8'
+  WINDOWS_LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
 
 jobs:
   package:
@@ -78,13 +80,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Pin LLVM 20 here, not 18: the runner's MSVC STL requires Clang 20+
-          # (static_assert STL1000), so an older libclang cannot parse <type_traits>.
-          # Windows LLVM uses the MSVC STL, so there is no own-libc++ escape hatch
-          # as on macOS. --allow-downgrade pins regardless of the preinstalled patch.
-          choco install llvm --version=20.1.8 -y --no-progress --allow-downgrade
-          "LLVM_ROOT=C:/Program Files/LLVM" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "C:/Program Files/LLVM/bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          # The MSVC STL refuses an older Clang (static_assert STL1000; VS 2026
+          # wants 22+), and Windows LLVM uses that STL, so there is no
+          # own-libc++ escape hatch as on macOS. When a new runner image raises
+          # the minimum, bump WINDOWS_LLVM_VERSION and its hash above.
+          # Installed to its own directory: the image ships another LLVM.
+          $ErrorActionPreference = 'Stop'
+          $version = $env:WINDOWS_LLVM_VERSION
+          $installer = Join-Path $env:RUNNER_TEMP 'llvm.exe'
+          curl.exe -sSLf --retry 3 -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'LLVM download failed' }
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $env:WINDOWS_LLVM_SHA256) { throw 'LLVM installer hash mismatch' }
+          $setup = Start-Process $installer -ArgumentList '/S', '/D=C:\LLVM' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "LLVM installer exited with $($setup.ExitCode)" }
+          & C:\LLVM\bin\clang++.exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'LLVM is not installed' }
+          "LLVM_ROOT=C:/LLVM" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "C:/LLVM/bin" | Out-File -FilePath $env:GITHUB_PATH -Append
           "CXX=clang++" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configure and build
@@ -141,8 +153,8 @@ jobs:
           $reloc = Join-Path $env:RUNNER_TEMP 'shroud-pkg'
           Copy-Item -Recurse -Force "dist/$env:PKG_NAME" $reloc
           $bin = Join-Path $reloc 'bin/shroud.exe'
-          $clangBin = 'C:\Program Files\LLVM\bin'
-          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -ne $clangBin }) -join ';'
+          $clangBin = 'C:\LLVM\bin'
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'LLVM' }) -join ';'
           $work = Join-Path $env:RUNNER_TEMP 'work'
           New-Item -ItemType Directory -Force $work | Out-Null
           Copy-Item tests/sample/main.cpp (Join-Path $work 'sample.cpp')
